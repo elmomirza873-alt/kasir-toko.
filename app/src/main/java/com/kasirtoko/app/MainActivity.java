@@ -9,8 +9,12 @@ import android.bluetooth.BluetoothSocket;
 import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.net.Uri;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import android.os.Environment;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.webkit.WebChromeClient;
-import android.webkit.WebView;
 import android.webkit.WebChromeClient.FileChooserParams;
 import android.webkit.ValueCallback;
 import android.os.Bundle;
@@ -21,7 +25,6 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
@@ -224,6 +227,55 @@ public class MainActivity extends Activity {
                     "--------------------------------\n" +
                     "Terima kasih!"
             ));
+        }
+
+        @JavascriptInterface public void saveReceiptImage(String base64, String fileName) {
+            runOnUiThread(() -> {
+                try {
+                    byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/KASIR TOKO");
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    }
+                    Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) throw new IOException("Tidak dapat membuat file Galeri");
+                    try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
+                        if (stream == null) throw new IOException("Tidak dapat membuka file Galeri");
+                        stream.write(bytes);
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        ContentValues done = new ContentValues();
+                        done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        getContentResolver().update(uri, done, null, null);
+                    }
+                    toast("Struk tersimpan di Galeri > Pictures/KASIR TOKO.");
+                } catch (Exception e) {
+                    toast("Gagal menyimpan ke Galeri: " + e.getMessage());
+                }
+            });
+        }
+
+        @JavascriptInterface public void shareWhatsApp(String phone, String message) {
+            runOnUiThread(() -> {
+                try {
+                    String digits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+                    String url = "https://wa.me/" + digits + "?text=" + Uri.encode(message == null ? "" : message);
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    startActivity(intent);
+                } catch (Exception e) {
+                    try {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT, message == null ? "" : message);
+                        startActivity(Intent.createChooser(send, "Bagikan struk"));
+                    } catch (Exception ex) {
+                        toast("WhatsApp atau aplikasi berbagi tidak tersedia.");
+                    }
+                }
+            });
         }
     }
 }
